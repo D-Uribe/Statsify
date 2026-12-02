@@ -107,12 +107,12 @@ const Callback = () => {
         );
 
         const song = await obtain<List<Song>>(
-          "https://api.spotify.com/v1/me/top/tracks?time_range=long_term",
+          "https://api.spotify.com/v1/me/top/tracks",
           accessToken,
         );
 
         const artist = await obtain<List<Artist>>(
-          "https://api.spotify.com/v1/me/top/artists?time_range=long_term",
+          "https://api.spotify.com/v1/me/top/artists",
           accessToken,
         );
         setContent(profile);
