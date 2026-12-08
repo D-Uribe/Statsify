@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import type { Request, Response, NextFunction } from "express";
+import rateLimit from "express-rate-limit";
 
 const app = express();
 
@@ -92,47 +93,59 @@ const requestSummary = async (songs: string[]): Promise<string> => {
   return text;
 };
 
-
 const isValidSpotifyToken = async (token: string) => {
-      
-    const response = await fetch("https://api.spotify.com/v1/me", {
-      
-      signal: AbortSignal.timeout(20000),
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!response.ok) {
-      return false
-    }
-    return true
-  };
+  const response = await fetch("https://api.spotify.com/v1/me", {
+    signal: AbortSignal.timeout(20000),
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (!response.ok) {
+    return false;
+  }
+  return true;
+};
 
-  const requireToken = async (req: Request, res: Response, next: NextFunction) => {
+const limiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests, try again later" },
+});
+
+const requireToken = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   const header = req.headers.authorization;
 
   if (!header?.startsWith("Bearer ")) {
     res.status(401).json({ error: "Missing token" });
-    return 
+    return;
   }
   const token = header.slice("Bearer ".length);
-  try{
-     const validToken = await isValidSpotifyToken(token)
-      if(!validToken){
-    res.status(401).json({ error: "Invalid token" })
-    return 
+  try {
+    const validToken = await isValidSpotifyToken(token);
+    if (!validToken) {
+      res.status(401).json({ error: "Invalid token" });
+      return;
+    }
+  } catch (error) {
+    console.error(error);
+    res
+      .status(503)
+      .json({ error: "Token could not be processed due to external error" });
+    return;
   }
-  } catch(error){
-    console.error(error)
-    res.status(503).json({ error: "Token could not be processed due to external error" })
-    return
-  }
- 
+
   next();
 };
 
 app.post<{}, SummaryRes | ErrorRes, SummaryBody>(
   "/summary",
+  limiter,
   requireToken,
   async (req, res) => {
     const songs = req.body?.songs;
@@ -164,6 +177,5 @@ app.post<{}, SummaryRes | ErrorRes, SummaryBody>(
 );
 
 app.listen(3001, () => {
-  console.log("Server running on port 3001")
-})
-
+  console.log("Server running on port 3001");
+});
