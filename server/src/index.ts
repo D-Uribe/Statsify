@@ -10,8 +10,12 @@ const frontendURL: string | undefined = process.env.FRONTEND_URL;
 
 const geminiKey: string | undefined = process.env.GEMINI_API_KEY;
 
+const portText : string | undefined = process.env.PORT;
+
+
 const MAX_SONGS = 50;
 const MAX_SONG_LENGTH = 50;
+const AI_MODEL = "gemini-3.5-flash-lite" 
 
 if (!geminiKey) {
   throw new Error("API key not found");
@@ -63,7 +67,7 @@ const isShortEnough = (currentValue: string) =>
 const requestSummary = async (songs: string[]): Promise<string> => {
   const songList = songs.join("\n");
   const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+    `https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent`,
     {
       method: "POST",
       signal: AbortSignal.timeout(20000),
@@ -176,6 +180,8 @@ app.post<{}, SummaryRes | ErrorRes, SummaryBody>(
   },
 );
 
-app.listen(3001, () => {
-  console.log("Server running on port 3001");
+const finalPort = Number(portText ?? "3001")
+
+app.listen(finalPort, () => {
+  console.log(`Server running on port ${finalPort}`);
 });
