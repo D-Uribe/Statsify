@@ -13,8 +13,12 @@ type Profile = {
 };
 
 type Data = {
-  access_token: string | null
-}
+  access_token: string | null;
+};
+
+type SummaryRes = {
+  summary: string;
+};
 
 const getToken = async (code: string) => {
   const codeVerifier = localStorage.getItem("code_verifier");
@@ -62,6 +66,39 @@ const obtain = async <T,>(url: string, accessToken: string): Promise<T> => {
   return response.json();
 };
 
+const requestSummary = async (songs: string[]) => {
+  const accessToken = localStorage.getItem("access_token");
+  if (!accessToken) {
+    throw new Error("Access token not found");
+  }
+  const summaryResponse = await fetch(
+    `${import.meta.env.VITE_SERVER_ADDRESS}/summary`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ songs }),
+    },
+  );
+  if (!summaryResponse.ok) {
+    if (summaryResponse.status === 401) {
+      throw new Error("Invalid spotify session, please login again");
+    }
+    if (summaryResponse.status === 429) {
+      throw new Error("You entered too many requests, please try again later");
+    }
+    if (summaryResponse.status === 503) {
+      throw new Error("External error, please try again later");
+    }
+    throw new Error("Error occurred");
+  }
+
+  const data: SummaryRes = await summaryResponse.json();
+  return data.summary;
+};
+
 const Callback = () => {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
@@ -70,6 +107,30 @@ const Callback = () => {
   const [songs, setSongs] = useState<List<Song> | null>(null);
   const [artists, setArtists] = useState<List<Artist> | null>(null);
   const [spinner, setSpinner] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleSummary = async () => {
+    if (!artistSongs) {
+      return;
+    }
+    setSummary(null);
+    setErrorMsg(null);
+    setIsLoading(true);
+
+    try {
+      setSummary(await requestSummary(artistSongs));
+    } catch (error) {
+      if (error instanceof Error) {
+        setErrorMsg(error.message);
+      } else {
+        setErrorMsg("Error occurred");
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -80,6 +141,10 @@ const Callback = () => {
   const artistNames = songs?.items
     .slice(0, 10)
     .map((song) => song.artists[0].name);
+
+  const artistSongs = songs?.items.map((song) =>
+    `${song.name} - ${song.artists[0].name}`.slice(0, 50),
+  );
 
   function countArtists(acc: Record<string, number>, val: string) {
     acc[val] ??= 0;
@@ -164,10 +229,12 @@ const Callback = () => {
           Log out
         </button>
       </div>
-      <p>test</p>
-      <div>
-
-      </div>
+      <button onClick={handleSummary} disabled={isLoading}>
+        {isLoading ? "Loading..." : "Show summary"}
+      </button>
+        {summary && <p className="whitespace-pre-line">{summary}</p>}
+        {errorMsg && <p>{errorMsg}</p>}
+      <div></div>
       <Footer></Footer>
     </>
   );
